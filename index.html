@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TRAV V1.2 - Camera Reliability Build</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <style>
+    :root {
+      --bg: #000;
+      --panel: rgba(0,0,0,.82);
+      --panel2: #090909;
+      --border: #333;
+      --text: #fff;
+      --muted: #a1a1aa;
+      --green: #22c55e;
+      --yellow: #fde047;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #000;
+      color: white;
+      overflow: hidden;
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    .app {
+      width: 100vw;
+      height: 100vh;
+      background:
+        radial-gradient(circle at 50% 32%, rgba(255,255,255,.16), transparent 24%),
+        linear-gradient(180deg, #111 0%, #050505 45%, #15110b 46%, #020202 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #cameraFeed {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+      background: #000;
+      display: none;
+    }
+
+    .camera-fallback {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 50% 32%, rgba(255,255,255,.16), transparent 24%),
+        linear-gradient(180deg, #111 0%, #050505 45%, #15110b 46%, #020202 100%);
+    }
+
+    .camera-permission {
+      position: absolute;
+      z-index: 9;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(360px, calc(100vw - 32px));
+      background: rgba(0,0,0,.9);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 20px;
+      text-align: center;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 42px rgba(255,255,255,.12);
+    }
+
+    .camera-permission h2 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: .12em;
+    }
+
+    .camera-permission p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .camera-permission button {
+      width: 100%;
+      border: 0;
+      border-radius: 18px;
+      padding: 14px;
+      font-weight: 900;
+      background: white;
+      color: black;
+      margin-top: 8px;
+    }
+
+    .camera-error {
+      color: #fca5a5;
+      font-size: 12px;
+      margin-top: 10px;
+      line-height: 1.35;
+    }
+
+    .grid {
+      position: absolute;
+      inset: 0;
+      opacity: .28;
+      background-image:
+        linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
+      background-size: 42px 42px;
+      pointer-events: none;
+    }
+
+    .shade-top, .shade-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .shade-top { top: 0; height: 110px; background: linear-gradient(#000, transparent); }
+    .shade-bottom { bottom: 0; height: 260px; background: linear-gradient(transparent, #000); }
+
+    .topbar {
+      position: absolute;
+      z-index: 5;
+      top: env(safe-area-inset-top, 0);
+      left: 14px;
+      right: 14px;
+      padding-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .chip {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 30px rgba(255,255,255,.06);
+    }
+
+    .chip .label {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .chip .big {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.05;
+    }
+
+    .title {
+      font-weight: 900;
+      letter-spacing: .14em;
+      font-size: 13px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .reticle {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      top: 50%;
+      width: 116px;
+      height: 116px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 50%;
+      background: rgba(0,0,0,.08);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .reticle-dot {
+      width: 14px;
+      height: 14px;
+      background: #fff;
+      border-radius: 999px;
+      box-shadow: 0 0 22px rgba(255,255,255,.9);
+    }
+
+    .center-state {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      top: 38%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .radar {
+      margin: 0 auto 14px;
+      width: 112px;
+      height: 112px;
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 50%;
+      background: rgba(0,0,0,.45);
+      display: grid;
+      place-items: center;
+      animation: breathe 1.4s infinite;
+    }
+
+    .radar::before {
+      content: "◉";
+      font-size: 48px;
+      color: #fff;
+    }
+
+    @keyframes breathe {
+      0%,100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.045); opacity: .84; }
+    }
+
+    .target-marker {
+      position: absolute;
+      z-index: 4;
+      right: 9%;
+      top: 31%;
+      text-align: center;
+      animation: hover 2s infinite;
+    }
+
+    @keyframes hover {
+      0%,100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-4px) scale(1.02); }
+    }
+
+    .diamond {
+      width: 60px;
+      height: 60px;
+      transform: rotate(45deg);
+      border: 4px solid white;
+      background: rgba(0,0,0,.62);
+      box-shadow: 0 0 26px rgba(255,255,255,.45);
+      margin: 0 auto 6px;
+    }
+
+    .diamond-text {
+      margin-top: -48px;
+      margin-bottom: 28px;
+      color: var(--green);
+      font-weight: 900;
+      font-size: 24px;
+    }
+
+    .lock-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .lock-card strong {
+      display: block;
+      letter-spacing: .13em;
+      font-size: 13px;
+    }
+
+    .lock-card span {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tap-lock {
+      border: 0;
+      background: white;
+      color: black;
+      font-weight: 900;
+      letter-spacing: .13em;
+      border-radius: 16px;
+      padding: 12px 18px;
+      box-shadow: 0 0 26px rgba(255,255,255,.3);
+    }
+
+    .ar-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .launch-label, .target-label, .status-pill {
+      position: absolute;
+      z-index: 4;
+      background: rgba(0,0,0,.72);
+      border: 1px solid var(--border);
+      color: white;
+      border-radius: 14px;
+      padding: 8px 11px;
+      font-size: 10px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .launch-label { left: 8%; bottom: 16%; }
+    .target-label { right: 10%; top: 47%; }
+
+    .status-pill {
+      left: 50%;
+      bottom: 232px;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      color: #d4d4d8;
+    }
+
+    .bottom {
+      position: absolute;
+      z-index: 6;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0));
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+
+    .control-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 13px;
+    }
+
+    .slider-row {
+      min-width: 0;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: white;
+    }
+
+    .object-info {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 12px;
+    }
+
+    .object-info .small {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .object-info .name {
+      font-size: 22px;
+      font-weight: 900;
+    }
+
+    .object-info .rec {
+      text-align: right;
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    .objects {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .object-btn {
+      min-width: 80px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: #070707;
+      color: white;
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .object-btn.active {
+      background: white;
+      color: black;
+      border-color: white;
+    }
+
+    .object-btn .icon {
+      font-size: 28px;
+      line-height: 1;
+    }
+
+    .object-btn .txt {
+      font-size: 10px;
+      font-weight: 800;
+      margin-top: 5px;
+    }
+
+    .actions {
+      display: grid;
+      gap: 8px;
+      width: 160px;
+    }
+
+    .action {
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: #111;
+      color: white;
+      height: 52px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .action.primary {
+      background: white;
+      color: black;
+      border-color: white;
+    }
+
+    .action:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+    }
+
+    .result-card {
+      position: absolute;
+      z-index: 7;
+      left: 50%;
+      top: 17%;
+      transform: translateX(-50%);
+      width: min(350px, calc(100vw - 32px));
+      background: rgba(0,0,0,.9);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 18px;
+      text-align: center;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 40px rgba(255,255,255,.13);
+      animation: reveal .35s ease-out;
+    }
+
+    @keyframes reveal {
+      from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(.96); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    }
+
+    .rating {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: .11em;
+    }
+
+    .forgive-label {
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: .25em;
+      text-transform: uppercase;
+    }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+      margin-top: 10px;
+    }
+
+    .bar {
+      height: 15px;
+      border-radius: 999px;
+      background: #27272a;
+    }
+
+    .bar.on.green { background: var(--green); }
+    .bar.on.yellow { background: var(--yellow); }
+    .bar.on.red { background: var(--red); }
+
+    .leeway {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .leeway-box {
+      background: #050505;
+      border: 1px solid #27272a;
+      border-radius: 16px;
+      padding: 10px;
+    }
+
+    .leeway-box .k {
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .13em;
+    }
+
+    .leeway-box .v {
+      margin-top: 3px;
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    .try {
+      margin-top: 14px;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: .18em;
+    }
+
+    .impact-zone {
+      position: absolute;
+      z-index: 4;
+      right: 9%;
+      bottom: 19%;
+      width: 190px;
+      height: 130px;
+      pointer-events: none;
+    }
+
+    .impact {
+      position: absolute;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.5);
+    }
+
+    .impact.green {
+      left: 50%;
+      top: 50%;
+      width: 42px;
+      height: 42px;
+      transform: translate(-50%, -50%);
+      background: rgba(34,197,94,.85);
+      border: 4px solid white;
+      display: grid;
+      place-items: center;
+      color: black;
+      font-weight: 900;
+      box-shadow: 0 0 25px rgba(34,197,94,.9);
+    }
+
+    .impact.green.pulse {
+      animation: pulse .45s ease;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 25px rgba(34,197,94,.9); }
+      50% { transform: translate(-50%, -50%) scale(1.28); box-shadow: 0 0 58px rgba(34,197,94,1); }
+    }
+
+    .impact.yellow {
+      width: 28px;
+      height: 28px;
+      background: rgba(253,224,71,.45);
+      border-color: rgba(253,224,71,.75);
+    }
+
+    .impact.red {
+      width: 24px;
+      height: 24px;
+      background: rgba(239,68,68,.82);
+      border-color: rgba(255,255,255,.5);
+    }
+
+    .y1 { left: 22%; top: 35%; }
+    .y2 { right: 22%; top: 35%; }
+    .y3 { left: 18%; bottom: 11%; }
+    .y4 { right: 18%; bottom: 11%; }
+    .r1 { left: 0; top: 51%; }
+    .r2 { right: 0; top: 51%; }
+
+    .green-text { color: var(--green); }
+    .yellow-text { color: var(--yellow); }
+    .red-text { color: var(--red); }
+
+
+    .camera-toolbar {
+      position: absolute;
+      z-index: 10;
+      top: calc(88px + env(safe-area-inset-top, 0));
+      left: 14px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,.78);
+      color: white;
+      border-radius: 14px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-weight: 900;
+      backdrop-filter: blur(8px);
+    }
+
+    .camera-debug {
+      position: absolute;
+      z-index: 10;
+      top: calc(138px + env(safe-area-inset-top, 0));
+      left: 14px;
+      width: min(420px, calc(100vw - 28px));
+      background: rgba(0,0,0,.86);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      font-size: 12px;
+      color: #d4d4d8;
+      line-height: 1.4;
+      display: none;
+      backdrop-filter: blur(8px);
+    }
+
+    .camera-debug strong {
+      color: white;
+    }
+
+    @media (max-width: 720px) {
+      .bottom {
+        grid-template-columns: 1fr;
+      }
+      .actions {
+        width: 100%;
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .sliders {
+        grid-template-columns: 1fr;
+      }
+      .status-pill { bottom: 332px; }
+      .target-marker { right: 4%; top: 29%; }
+      .impact-zone { right: 2%; bottom: 30%; transform: scale(.78); }
+      .topbar { align-items: start; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <video id="cameraFeed" autoplay playsinline muted></video>
+    <div class="camera-fallback" id="cameraFallback"></div>
+    <div class="grid"></div>
+    <div class="shade-top"></div>
+    <div class="shade-bottom"></div>
+
+    <div class="topbar">
+      <div class="chip">
+        <div class="title">📷 AR TARGET LOCK</div>
+        <div class="subtitle" id="modeText">Scanning environment...</div>
+      </div>
+      <div class="chip" style="text-align:right">
+        <div class="label">Distance</div>
+        <div class="big" id="topDistance">63.8 ft</div>
+      </div>
+    </div>
+
+    <div class="camera-permission" id="cameraPermission">
+      <h2>CAMERA MODE</h2>
+      <p>Tap below to connect your tablet camera. For Android Chrome, this must be opened through HTTPS or localhost.</p>
+      <button id="startCameraBtn">Start Camera</button>
+      <div class="camera-error" id="cameraError"></div>
+    </div>
+
+    <div class="camera-toolbar">
+      <button class="mini-btn" id="retryCameraBtn">Retry Camera</button>
+      <button class="mini-btn" id="switchCameraBtn">Switch Camera</button>
+      <button class="mini-btn" id="debugCameraBtn">Camera Info</button>
+    </div>
+    <div class="camera-debug" id="cameraDebug"></div>
+
+    <button class="reticle" id="reticle" aria-label="Tap reticle">
+      <div class="reticle-dot"></div>
+    </button>
+
+    <div class="center-state" id="centerState">
+      <div class="radar"></div>
+      <div class="chip">
+        <div class="title">SCANNING...</div>
+        <div class="subtitle">Point camera toward a target</div>
+      </div>
+    </div>
+
+    <div class="target-marker" id="targetMarker" style="display:none">
+      <div class="diamond"></div>
+      <div class="diamond-text">◇</div>
+      <div class="lock-card" id="lockCard"></div>
+    </div>
+
+    <div class="ar-layer" id="arLayer" style="display:none">
+      <svg viewBox="0 0 900 620" preserveAspectRatio="none">
+        <path id="redHigh" d="M115 520 C290 180, 555 145, 760 315" fill="none" stroke="rgba(239,68,68,.9)" stroke-width="6" stroke-dasharray="10 12" style="display:none" />
+        <path id="redLow" d="M115 520 C230 325, 490 300, 760 315" fill="none" stroke="rgba(239,68,68,.9)" stroke-width="6" stroke-dasharray="10 12" style="display:none" />
+
+        <path id="yellowMid" d="M115 520 C270 245, 535 205, 760 315" fill="none" stroke="rgba(250,204,21,.45)" stroke-width="16" stroke-linecap="round" style="display:none" />
+        <path id="yellowHigh" d="M115 520 C310 115, 575 125, 760 315" fill="none" stroke="rgba(250,204,21,.45)" stroke-width="16" stroke-linecap="round" style="display:none" />
+
+        <path d="M115 520 C285 205, 545 180, 760 315" fill="none" stroke="white" stroke-width="12" stroke-linecap="round" opacity=".95" />
+        <path d="M115 520 C285 205, 545 180, 760 315" fill="none" stroke="#22c55e" stroke-width="7" stroke-linecap="round" />
+        <path id="ghostTrail" d="M115 520 C285 205, 545 180, 760 315" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="3" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" style="display:none" />
+        <g id="ghost" style="display:none">
+          <circle cx="0" cy="0" r="20" fill="white" opacity=".96"></circle>
+          <circle cx="0" cy="0" r="12" fill="#22c55e"></circle>
+        </g>
+      </svg>
+      <div class="launch-label">Launch Point</div>
+      <div class="target-label">Target Lock</div>
+    </div>
+
+    <div class="impact-zone" id="impactZone" style="display:none">
+      <div class="impact green" id="greenImpact">◎</div>
+      <div class="impact yellow y1"></div>
+      <div class="impact yellow y2"></div>
+      <div class="impact yellow y3"></div>
+      <div class="impact yellow y4"></div>
+      <div class="impact red r1"></div>
+      <div class="impact red r2"></div>
+    </div>
+
+    <div class="result-card" id="resultCard" style="display:none"></div>
+
+    <div class="status-pill" id="statusPill">SCANNING · TAP RETICLE TO FIND TARGET</div>
+
+    <div class="bottom">
+      <div class="control-panel">
+        <div class="sliders">
+          <div class="slider-row">
+            <div class="slider-head"><span>DISTANCE</span><span id="distanceValue">63.8 ft</span></div>
+            <input id="distanceSlider" type="range" min="5" max="240" step="1" value="64">
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>ELEVATION</span><span id="elevationValue">+3.2 ft</span></div>
+            <input id="elevationSlider" type="range" min="-20" max="20" step="1" value="3">
+          </div>
+        </div>
+
+        <div class="sliders">
+          <div class="slider-row">
+            <div class="slider-head"><span>SKILL</span><span id="skillValue">Sport</span></div>
+            <select id="skillSelect" style="width:100%; background:#050505; color:white; border:1px solid #333; border-radius:14px; padding:10px">
+              <option value="casual">Casual</option>
+              <option value="sport" selected>Sport</option>
+              <option value="expert">Expert</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>MODE</span><span>Prototype V1</span></div>
+            <button class="action" id="resetBtn" style="width:100%; height:42px">Reset Lock</button>
+          </div>
+        </div>
+
+        <div class="object-info">
+          <div>
+            <div class="small">Selected Object</div>
+            <div class="name" id="objectName">🧲 Horseshoe</div>
+          </div>
+          <div class="rec" id="recommendText">42° · 21 mph</div>
+        </div>
+
+        <div class="objects" id="objectList"></div>
+      </div>
+
+      <div class="actions">
+        <button class="action primary" id="hitBtn" disabled>Can I Hit That?</button>
+        <button class="action" id="ghostBtn" disabled>Ghost Throw</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const objects = [
+      { key: "baseball", icon: "⚾", name: "Baseball", angle: 34, speed: "42 mph", speedValue: 42, maxFunDistanceFt: 120, targetRadiusFt: 3.5, baseAngleLeeway: 5, baseSpeedLeeway: 5 },
+      { key: "arrow", icon: "🏹", name: "Arrow", angle: 12, speed: "175 ft/s", speedValue: 175, maxFunDistanceFt: 180, targetRadiusFt: 2.5, baseAngleLeeway: 4, baseSpeedLeeway: 16 },
+      { key: "dart", icon: "➳", name: "Dart", angle: 9, speed: "18 mph", speedValue: 18, maxFunDistanceFt: 30, targetRadiusFt: 1.2, baseAngleLeeway: 3, baseSpeedLeeway: 2 },
+      { key: "horseshoe", icon: "🧲", name: "Horseshoe", angle: 42, speed: "21 mph", speedValue: 21, maxFunDistanceFt: 55, targetRadiusFt: 2.5, baseAngleLeeway: 6, baseSpeedLeeway: 4 },
+      { key: "cornhole", icon: "▰", name: "Cornhole", angle: 38, speed: "19 mph", speedValue: 19, maxFunDistanceFt: 45, targetRadiusFt: 3.2, baseAngleLeeway: 6, baseSpeedLeeway: 3 },
+      { key: "golf", icon: "●", name: "Golf Ball", angle: 18, speed: "91 mph", speedValue: 91, maxFunDistanceFt: 240, targetRadiusFt: 4.5, baseAngleLeeway: 4, baseSpeedLeeway: 8 }
+    ];
+
+    const skillSettings = {
+      casual: { name: "Casual", multiplier: 1.18 },
+      sport: { name: "Sport", multiplier: 1 },
+      expert: { name: "Expert", multiplier: .78 }
+    };
+
+    let selected = "horseshoe";
+    let lockState = "scanning";
+    let ghostActive = false;
+    let ghostPass = 0;
+    let showResult = false;
+
+    const $ = id => document.getElementById(id);
+
+    let currentStream = null;
+    let availableVideoDevices = [];
+    let selectedCameraIndex = 0;
+    let cameraStarted = false;
+
+    function stopCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+        currentStream = null;
+      }
+    }
+
+    function secureContextMessage() {
+      const isLocalhost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+      if (!window.isSecureContext && !isLocalhost) {
+        return "Camera is blocked because this page is not running through HTTPS or localhost. Upload the folder to an HTTPS host, or run it from a local server.";
+      }
+      return "";
+    }
+
+    async function refreshCameraDevices() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      availableVideoDevices = devices.filter(device => device.kind === "videoinput");
+      return availableVideoDevices;
+    }
+
+    function pickBestCameraDevice() {
+      if (!availableVideoDevices.length) return null;
+
+      const rearIndex = availableVideoDevices.findIndex(device => {
+        const label = (device.label || "").toLowerCase();
+        return label.includes("back") || label.includes("rear") || label.includes("environment") || label.includes("world");
+      });
+
+      if (rearIndex >= 0) selectedCameraIndex = rearIndex;
+      return availableVideoDevices[selectedCameraIndex] || availableVideoDevices[0];
+    }
+
+    async function startCamera(forceDevice = false) {
+      const video = $("cameraFeed");
+      const fallback = $("cameraFallback");
+      const panel = $("cameraPermission");
+      const error = $("cameraError");
+
+      error.textContent = "";
+      const secureMsg = secureContextMessage();
+
+      if (secureMsg) {
+        error.textContent = secureMsg;
+        $("modeText").textContent = "Camera blocked · HTTPS required";
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        error.textContent = "Camera access is not available in this browser. Try current Android Chrome.";
+        $("modeText").textContent = "Camera unavailable";
+        return;
+      }
+
+      try {
+        stopCamera();
+
+        let constraints = {
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        };
+
+        await refreshCameraDevices();
+
+        if (forceDevice && availableVideoDevices.length) {
+          const selectedDevice = availableVideoDevices[selectedCameraIndex % availableVideoDevices.length];
+          constraints = {
+            video: {
+              deviceId: { exact: selectedDevice.deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          };
+        } else if (availableVideoDevices.length) {
+          const best = pickBestCameraDevice();
+          if (best && best.deviceId) {
+            constraints = {
+              video: {
+                deviceId: { ideal: best.deviceId },
+                facingMode: { ideal: "environment" },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              },
+              audio: false
+            };
+          }
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        currentStream = stream;
+        video.srcObject = stream;
+
+        await new Promise(resolve => {
+          video.onloadedmetadata = () => resolve();
+        });
+
+        await video.play();
+
+        video.style.display = "block";
+        fallback.style.display = "none";
+        panel.style.display = "none";
+        cameraStarted = true;
+
+        const track = stream.getVideoTracks()[0];
+        $("modeText").textContent = `Camera connected · ${track ? track.label || "video feed active" : "video feed active"}`;
+
+        await refreshCameraDevices();
+        updateCameraDebug();
+
+      } catch (err) {
+        fallback.style.display = "block";
+        video.style.display = "none";
+        panel.style.display = "block";
+        cameraStarted = false;
+
+        let msg = "Camera could not start.";
+        if (err.name === "NotAllowedError") msg = "Camera permission was denied. Allow camera permission in Chrome site settings, then retry.";
+        if (err.name === "NotFoundError") msg = "No camera was found on this device.";
+        if (err.name === "NotReadableError") msg = "Camera is already in use by another app. Close other camera apps and retry.";
+        if (err.name === "OverconstrainedError") msg = "This camera setting was not supported. Try Switch Camera or Retry Camera.";
+
+        error.textContent = `${msg} (${err.name || "Unknown error"})`;
+        $("modeText").textContent = "Camera failed";
+        updateCameraDebug(err);
+      }
+    }
+
+    async function switchCamera() {
+      await refreshCameraDevices();
+      if (!availableVideoDevices.length) {
+        $("cameraError").textContent = "No camera list available yet. Tap Start Camera first.";
+        return;
+      }
+      selectedCameraIndex = (selectedCameraIndex + 1) % availableVideoDevices.length;
+      await startCamera(true);
+    }
+
+    function updateCameraDebug(err) {
+      const box = $("cameraDebug");
+      const video = $("cameraFeed");
+      const track = currentStream ? currentStream.getVideoTracks()[0] : null;
+      const settings = track ? track.getSettings() : {};
+      const labels = availableVideoDevices.map((d, i) => `${i + 1}. ${d.label || "Camera label hidden until permission is granted"}`).join("<br>");
+
+      box.innerHTML = `
+        <strong>Secure Context:</strong> ${window.isSecureContext ? "Yes" : "No"}<br>
+        <strong>URL:</strong> ${location.href}<br>
+        <strong>Camera Started:</strong> ${cameraStarted ? "Yes" : "No"}<br>
+        <strong>Video Size:</strong> ${video.videoWidth || 0} × ${video.videoHeight || 0}<br>
+        <strong>Active Track:</strong> ${track ? track.label || "Unknown camera" : "None"}<br>
+        <strong>Track State:</strong> ${track ? track.readyState : "None"}<br>
+        <strong>Settings:</strong> ${JSON.stringify(settings)}<br>
+        <strong>Available Cameras:</strong><br>${labels || "None listed"}<br>
+        ${err ? `<strong>Last Error:</strong> ${err.name || "Unknown"} · ${err.message || ""}` : ""}
+      `;
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function currentObject() {
+      return objects.find(o => o.key === selected) || objects[0];
+    }
+
+    function currentDistance() {
+      return Number($("distanceSlider").value);
+    }
+
+    function currentElevation() {
+      return Number($("elevationSlider").value);
+    }
+
+    function currentSkill() {
+      return $("skillSelect").value;
+    }
+
+    function getForgivenessRating(object, distanceFt, elevationFt, skillKey) {
+      const skill = skillSettings[skillKey] || skillSettings.sport;
+      const distanceRatio = clamp(distanceFt / object.maxFunDistanceFt, 0, 1.35);
+      const elevationPenalty = clamp(Math.abs(elevationFt) / 16, 0, 0.28);
+      const radiusBonus = clamp(object.targetRadiusFt / 5, 0.18, 1);
+      const rawScore = 1 - distanceRatio * 0.72 - elevationPenalty + radiusBonus * 0.2;
+      const score = clamp(rawScore * skill.multiplier, 0.05, 1);
+
+      let label = "LONG SHOT";
+      let colorName = "red";
+      let emoji = "🔴";
+
+      if (score >= 0.68) {
+        label = "GOOD TARGET";
+        colorName = "green";
+        emoji = "🟢";
+      } else if (score >= 0.38) {
+        label = "CHALLENGING";
+        colorName = "yellow";
+        emoji = "🟡";
+      }
+
+      const bars = Math.max(1, Math.round(score * 10));
+      const angleLeeway = Math.max(1, Math.round(object.baseAngleLeeway * score));
+      const speedLeeway = Math.max(1, Math.round(object.baseSpeedLeeway * score));
+
+      return {
+        score,
+        label,
+        colorName,
+        emoji,
+        bars,
+        angle: `±${angleLeeway}°`,
+        speed: `±${speedLeeway} ${object.key === "arrow" ? "ft/s" : "mph"}`
+      };
+    }
+
+    function buildObjectList() {
+      const list = $("objectList");
+      list.innerHTML = "";
+      objects.forEach(obj => {
+        const btn = document.createElement("button");
+        btn.className = "object-btn" + (obj.key === selected ? " active" : "");
+        btn.innerHTML = `<div class="icon">${obj.icon}</div><div class="txt">${obj.name}</div>`;
+        btn.onclick = () => {
+          selected = obj.key;
+          showResult = false;
+          render();
+        };
+        list.appendChild(btn);
+      });
+    }
+
+    function renderLockState() {
+      const center = $("centerState");
+      const marker = $("targetMarker");
+      const arLayer = $("arLayer");
+      const impactZone = $("impactZone");
+      const hitBtn = $("hitBtn");
+      const ghostBtn = $("ghostBtn");
+      const modeText = $("modeText");
+
+      if (lockState === "scanning") {
+        center.style.display = "block";
+        marker.style.display = "none";
+        arLayer.style.display = "none";
+        impactZone.style.display = "none";
+        hitBtn.disabled = true;
+        ghostBtn.disabled = true;
+        modeText.textContent = "Scanning environment...";
+        $("statusPill").textContent = "SCANNING · TAP RETICLE TO FIND TARGET";
+      }
+
+      if (lockState === "ready") {
+        center.style.display = "none";
+        marker.style.display = "block";
+        arLayer.style.display = "none";
+        impactZone.style.display = "none";
+        hitBtn.disabled = false;
+        ghostBtn.disabled = true;
+        modeText.textContent = "Target candidate found";
+        $("lockCard").innerHTML = `<button class="tap-lock" onclick="lockTarget()">TAP TO LOCK</button><span>Mailbox candidate · ${currentDistance().toFixed(1)} ft</span>`;
+        $("statusPill").textContent = "TARGET CANDIDATE · TAP TO LOCK";
+      }
+
+      if (lockState === "locked") {
+        center.style.display = "none";
+        marker.style.display = "block";
+        arLayer.style.display = "block";
+        impactZone.style.display = "block";
+        hitBtn.disabled = false;
+        ghostBtn.disabled = false;
+        modeText.textContent = "Target locked";
+        $("lockCard").innerHTML = `<strong>MAILBOX LOCKED</strong><span>${currentDistance().toFixed(1)} ft away · elevation ${currentElevation() >= 0 ? "+" : ""}${currentElevation().toFixed(1)} ft</span>`;
+        if (!ghostActive && !showResult) $("statusPill").textContent = "TARGET LOCKED · 🟢 PERFECT · 🟡 CLOSE · 🔴 MISS";
+      }
+    }
+
+    function render() {
+      const obj = currentObject();
+      const dist = currentDistance();
+      const elev = currentElevation();
+      const skill = currentSkill();
+      const forgiveness = getForgivenessRating(obj, dist, elev, skill);
+
+      $("topDistance").textContent = `${dist.toFixed(1)} ft`;
+      $("distanceValue").textContent = `${dist.toFixed(1)} ft`;
+      $("elevationValue").textContent = `${elev >= 0 ? "+" : ""}${elev.toFixed(1)} ft`;
+      $("skillValue").textContent = skillSettings[skill].name;
+
+      $("objectName").textContent = `${obj.icon} ${obj.name}`;
+      $("recommendText").textContent = `${obj.angle}° · ${obj.speed}`;
+      $("recommendText").className = `rec ${forgiveness.colorName}-text`;
+
+      buildObjectList();
+      renderLockState();
+
+      if (showResult) renderResult(forgiveness);
+      else $("resultCard").style.display = "none";
+    }
+
+    function renderResult(forgiveness) {
+      const card = $("resultCard");
+      card.style.display = "block";
+      const bars = Array.from({ length: 10 }).map((_, i) => `<div class="bar ${i < forgiveness.bars ? "on " + forgiveness.colorName : ""}"></div>`).join("");
+      card.innerHTML = `
+        <div class="rating ${forgiveness.colorName}-text">${forgiveness.emoji} ${forgiveness.label}</div>
+        <div class="forgive-label">Forgiveness</div>
+        <div class="bars">${bars}</div>
+        <div class="leeway">
+          <div class="leeway-box"><div class="k">ANGLE LEEWAY</div><div class="v">${forgiveness.angle}</div></div>
+          <div class="leeway-box"><div class="k">SPEED LEEWAY</div><div class="v">${forgiveness.speed}</div></div>
+        </div>
+        <div class="try">TRY IT?</div>
+      `;
+    }
+
+    function setArcVisibility(pass) {
+      $("yellowMid").style.display = pass >= 2 ? "block" : "none";
+      $("yellowHigh").style.display = pass >= 2 ? "block" : "none";
+      $("redHigh").style.display = pass >= 3 ? "block" : "none";
+      $("redLow").style.display = pass >= 3 ? "block" : "none";
+    }
+
+    function moveGhost(progress) {
+      const pathPoints = [
+        [115, 520],
+        [250, 275],
+        [430, 180],
+        [610, 225],
+        [760, 315]
+      ];
+
+      const segment = Math.min(3, Math.floor(progress * 4));
+      const local = (progress * 4) - segment;
+      const [x1, y1] = pathPoints[segment];
+      const [x2, y2] = pathPoints[segment + 1];
+      const x = x1 + (x2 - x1) * local;
+      const y = y1 + (y2 - y1) * local;
+      $("ghost").setAttribute("transform", `translate(${x} ${y})`);
+    }
+
+    function runSinglePass(pass, done) {
+      ghostPass = pass;
+      setArcVisibility(pass);
+      $("ghost").style.display = "block";
+      $("ghostTrail").style.display = "block";
+      $("greenImpact").classList.remove("pulse");
+
+      const label = pass === 1 ? "🟢 PERFECT" : pass === 2 ? "🟢 PERFECT · 🟡 CLOSE" : "🟢 PERFECT · 🟡 CLOSE · 🔴 MISS";
+      $("statusPill").textContent = `GHOST PASS ${pass}/3 · ${label}`;
+
+      const start = performance.now();
+      const duration = 1250;
+
+      function frame(now) {
+        const p = clamp((now - start) / duration, 0, 1);
+        moveGhost(p);
+        $("ghostTrail").style.strokeDashoffset = String(1 - p);
+        if (p < 1) requestAnimationFrame(frame);
+        else {
+          $("greenImpact").classList.add("pulse");
+          setTimeout(() => {
+            $("ghost").style.display = "none";
+            $("ghostTrail").style.display = "none";
+            done();
+          }, 450);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    function runGhostThrow() {
+      if (lockState !== "locked" || ghostActive) return;
+      ghostActive = true;
+      showResult = false;
+      $("resultCard").style.display = "none";
+
+      runSinglePass(1, () => {
+        setTimeout(() => runSinglePass(2, () => {
+          setTimeout(() => runSinglePass(3, () => {
+            setTimeout(() => {
+              ghostActive = false;
+              showResult = true;
+              $("statusPill").textContent = "RESULT READY · TRY IT?";
+              render();
+            }, 300);
+          }), 400);
+        }), 400);
+      });
+    }
+
+    function lockTarget() {
+      lockState = "locked";
+      showResult = false;
+      render();
+    }
+
+    $("startCameraBtn").onclick = () => startCamera(false);
+    $("retryCameraBtn").onclick = () => startCamera(false);
+    $("switchCameraBtn").onclick = switchCamera;
+    $("debugCameraBtn").onclick = () => {
+      const box = $("cameraDebug");
+      updateCameraDebug();
+      box.style.display = box.style.display === "block" ? "none" : "block";
+    };
+
+    $("reticle").onclick = () => {
+      if (lockState === "scanning") lockState = "ready";
+      else if (lockState === "ready") lockState = "locked";
+      showResult = false;
+      render();
+    };
+
+    $("hitBtn").onclick = () => {
+      if (lockState === "ready") lockState = "locked";
+      if (lockState === "locked") {
+        showResult = true;
+        render();
+      }
+    };
+
+    $("ghostBtn").onclick = runGhostThrow;
+
+    $("resetBtn").onclick = () => {
+      lockState = "scanning";
+      ghostActive = false;
+      ghostPass = 0;
+      showResult = false;
+      setArcVisibility(1);
+      render();
+    };
+
+    $("distanceSlider").oninput = render;
+    $("elevationSlider").oninput = render;
+    $("skillSelect").onchange = render;
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        // Keep battery sane if the app is backgrounded.
+        stopCamera();
+      } else if (cameraStarted) {
+        startCamera(false);
+      }
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js").catch(() => {});
+    }
+
+    render();
+  </script>
+</body>
+</html>
